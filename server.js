@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { analyse } from './src/analysis.js';
 import { sampleWorkouts } from './src/sample-data.js';
+import { buildSeedWorkouts, seedEnabled } from './src/seed.js';
 import {
   HevyClient,
   authorizeUrl,
@@ -153,6 +154,48 @@ const server = createServer(async (req, res) => {
       if (!result.payload) return json(res, 422, { error: 'No routine to propose yet' });
       const created = await client.createRoutine(result.payload);
       return json(res, 201, { created: true, routine: created.routine ?? created });
+    }
+
+    // Test-data seeding, off by default. Only exists on a throwaway
+    // deployment with SEED_MODE=1 and a modify-workout OAuth app, for
+    // populating a test account. Everywhere else it is a plain 404,
+    // including when SEED_MODE is on but nobody is connected.
+    if (url.pathname === '/seed') {
+      const session = sessionFrom(req);
+      if (!seedEnabled() || req.method !== 'POST' || !session) {
+        return json(res, 404, { error: 'Not found' });
+      }
+      const client = await freshClient(session);
+      const templates = await client.exerciseTemplates();
+      const { payloads, missing } = buildSeedWorkouts(templates);
+      if (missing.length > 0) {
+        return json(res, 422, {
+          created: 0,
+          failed: 0,
+          error: `Exercise templates not found: ${missing.join(', ')}`,
+          results: [],
+        });
+      }
+      const results = [];
+      for (const payload of payloads) {
+        const { title, start_time } = payload.workout;
+        try {
+          const created = await client.createWorkout(payload);
+          results.push({
+            title,
+            start_time,
+            id: created.id ?? created.workout?.id ?? null,
+          });
+        } catch (error) {
+          results.push({ title, start_time, error: error.message });
+        }
+      }
+      const created = results.filter((r) => !r.error).length;
+      return json(res, 200, {
+        created,
+        failed: results.length - created,
+        results,
+      });
     }
 
     if (url.pathname === '/hevy-webhook' && req.method === 'POST') {
