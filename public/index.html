@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hevy Agent Coach</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e8eaed; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 28px; margin: 8px 0 4px; }
+  .sub { color: #9aa3af; margin: 0 0 20px; }
+  .card { background: #171b22; border: 1px solid #262c38; border-radius: 14px; padding: 18px; margin: 14px 0; }
+  .card h2 { font-size: 17px; margin: 0 0 10px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .sample { background: #4a3a12; color: #ffd479; }
+  .live { background: #123d24; color: #7ee2a8; }
+  button, a.btn { background: #2f6fed; color: #fff; border: 0; border-radius: 10px; padding: 11px 18px; font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:disabled { background: #39424f; cursor: not-allowed; }
+  li { margin: 6px 0; line-height: 1.45; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 7px 6px; border-bottom: 1px solid #262c38; }
+  pre { background: #0b0e13; border-radius: 10px; padding: 12px; overflow: auto; font-size: 12px; color: #a9c7ff; }
+  .muted { color: #9aa3af; font-size: 13px; }
+  .stat { display: inline-block; margin-right: 22px; }
+  .stat b { font-size: 22px; display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hevy Agent Coach</h1>
+  <p class="sub">An agent that reads your Hevy history, shows its reasoning, and drafts your next session. Nothing is written to your account until you approve it.</p>
+  <div id="connect"></div>
+  <div id="app">Loading analysis…</div>
+</main>
+<script>
+const app = document.getElementById('app');
+const connect = document.getElementById('connect');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function load() {
+  const status = await (await fetch('/api/status')).json();
+  if (status.connected) {
+    connect.innerHTML = `<span class="badge live">Connected as ${esc(status.username ?? 'Hevy user')}</span>`;
+  } else if (status.live) {
+    connect.innerHTML = `<a class="btn" href="/oauth/start">Connect Hevy</a>
+      <p class="muted">Scopes: read workouts, read exercise library, create routines (only after your approval).</p>`;
+  } else {
+    connect.innerHTML = `<span class="badge sample">Sample data — demo mode</span>
+      <p class="muted">OAuth credentials are not configured on this server yet, so you are seeing the full analysis on synthetic data.</p>`;
+  }
+  const data = await (await fetch(status.connected ? '/api/analysis' : '/api/demo-analysis')).json();
+  render(data, status);
+}
+
+function render(d, status) {
+  const insights = [
+    ...d.plateaus.map((p) => `<li><b>Plateau — ${esc(p.title)}.</b> ${esc(p.reason)}</li>`),
+    ...d.balance.insights.map((i) => `<li><b>Balance.</b> ${esc(i.reason)}</li>`),
+    ...d.consistency.insights.map((i) => `<li><b>Consistency.</b> ${esc(i.reason)}</li>`),
+  ];
+  const rows = d.proposal ? d.proposal.exercises.map((e) =>
+    `<tr><td>${esc(e.title)}</td><td>${e.sets.length} × ${esc(e.repTarget)}</td><td>${e.sets[0].weight_kg} kg</td></tr>`).join('') : '';
+  app.innerHTML = `
+    <div class="card">
+      <span class="stat"><b>${d.workoutCount}</b>workouts analysed</span>
+      <span class="stat"><b>${d.consistency.avgPerWeek}</b>sessions / week</span>
+      <span class="stat"><b>${d.plateaus.length}</b>plateaued lifts</span>
+      <span class="stat"><b>${d.balance.sets.legs}</b>leg sets (28 days)</span>
+    </div>
+    <div class="card"><h2>What the agent noticed</h2>
+      ${insights.length ? `<ul>${insights.join('')}</ul>` : '<p>No plateaus or imbalances detected. Keep progressing.</p>'}
+    </div>
+    ${d.proposal ? `<div class="card"><h2>Proposed next session</h2>
+      <p class="muted">${esc(d.proposal.title)}</p>
+      <table><tr><th>Exercise</th><th>Sets × reps</th><th>Weight</th></tr>${rows}</table>
+      <h2 style="margin-top:16px">Why</h2><ul>${d.proposal.explanations.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <details><summary class="muted">Exact POST /v1/routines payload</summary><pre>${esc(JSON.stringify(d.payload, null, 2))}</pre></details>
+      <p style="margin-top:14px"><button id="approve" ${status.connected ? '' : 'disabled'}>Approve — write this routine to my Hevy</button>
+      ${status.connected ? '' : '<span class="muted"> Connect Hevy to enable the write.</span>'}</p>
+      <p id="result" class="muted"></p>
+    </div>` : ''}
+    <p class="muted">After you save a workout in Hevy, a webhook triggers a fresh analysis automatically. Your data is never used to train models, sold, or stored beyond this server's memory.</p>`;
+  const btn = document.getElementById('approve');
+  if (btn) btn.onclick = async () => {
+    btn.disabled = true;
+    const res = await fetch('/api/approve-routine', { method: 'POST' });
+    const body = await res.json();
+    document.getElementById('result').textContent = res.ok
+      ? 'Routine created in your Hevy account.'
+      : `Could not create routine: ${body.error ?? res.status}`;
+  };
+}
+load().catch((e) => { app.textContent = `Failed to load: ${e.message}`; });
+</script>
+</body>
+</html>
