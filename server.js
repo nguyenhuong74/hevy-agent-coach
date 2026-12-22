@@ -79,13 +79,14 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === '/healthz') {
-      return json(res, 200, { ok: true, live: LIVE });
+      return json(res, 200, { ok: true, live: LIVE, seed: seedEnabled() });
     }
 
     if (url.pathname === '/api/status') {
       const session = sessionFrom(req);
       return json(res, 200, {
         live: LIVE,
+        seed: seedEnabled(),
         connected: Boolean(session),
         username: session?.username ?? null,
         webhookEvents: webhookEvents.length,
