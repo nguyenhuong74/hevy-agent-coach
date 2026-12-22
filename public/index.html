@@ -40,7 +40,29 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;',
 async function load() {
   const status = await (await fetch('/api/status')).json();
   if (status.connected) {
-    connect.innerHTML = `<span class="badge live">Connected as ${esc(status.username ?? 'Hevy user')}</span>`;
+    connect.innerHTML = `<span class="badge live">Connected as ${esc(status.username ?? 'Hevy user')}</span>`
+      + (status.seed ? `
+      <div class="card"><h2>Test data</h2>
+        <p class="muted">Seed mode is on for this throwaway deployment. This writes 12 sample workouts to the connected test account.</p>
+        <p><button id="seed">Seed sample workouts (test account)</button></p>
+        <pre id="seed-result" hidden></pre>
+      </div>` : '');
+    const seedBtn = document.getElementById('seed');
+    if (seedBtn) seedBtn.onclick = async () => {
+      seedBtn.disabled = true;
+      const out = document.getElementById('seed-result');
+      out.hidden = false;
+      out.textContent = 'Seeding…';
+      try {
+        const res = await fetch('/seed', { method: 'POST' });
+        const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+        out.textContent = JSON.stringify(body, null, 2);
+      } catch (e) {
+        out.textContent = JSON.stringify({ error: e.message }, null, 2);
+      } finally {
+        seedBtn.disabled = false;
+      }
+    };
   } else if (status.live) {
     connect.innerHTML = `<a class="btn" href="/oauth/start">Connect Hevy</a>
       <p class="muted">Scopes: read workouts, read exercise library, create routines (only after your approval).</p>`;
