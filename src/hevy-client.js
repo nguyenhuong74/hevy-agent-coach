@@ -60,7 +60,12 @@ export class HevyClient {
       },
     });
     if (res.status === 429) throw new Error('Hevy API rate limit (HTTP 429)');
-    if (!res.ok) throw new Error(`Hevy API ${path} failed: HTTP ${res.status}`);
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      throw new Error(
+        `Hevy API ${path} failed: HTTP ${res.status}${detail ? ` — ${detail}` : ''}`,
+      );
+    }
     return res.json();
   }
 
@@ -85,6 +90,14 @@ export class HevyClient {
 
   createRoutine(payload) {
     return this.request('/v1/routines', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // Only used by the SEED_MODE test-data route; needs modify-workout.
+  createWorkout(payload) {
+    return this.request('/v1/workouts', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
