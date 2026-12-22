@@ -38,6 +38,41 @@ test('seed route is 404 without SEED_MODE / session', async () => {
   }
 });
 
+test('seed UI: button gated on status.seed + connected, posts /seed', async () => {
+  await new Promise((resolve) => server.listen(0, resolve));
+  const prev = process.env.SEED_MODE;
+  try {
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}`;
+
+    delete process.env.SEED_MODE;
+    let health = await (await fetch(`${base}/healthz`)).json();
+    assert.equal(health.seed, false);
+    let status = await (await fetch(`${base}/api/status`)).json();
+    assert.equal(status.seed, false);
+
+    process.env.SEED_MODE = '1';
+    health = await (await fetch(`${base}/healthz`)).json();
+    assert.equal(health.seed, true);
+    status = await (await fetch(`${base}/api/status`)).json();
+    assert.equal(status.seed, true);
+    assert.equal(status.connected, false);
+    // Route still 404 until a session is connected.
+    const res = await fetch(`${base}/seed`, { method: 'POST' });
+    assert.equal(res.status, 404);
+
+    const html = await (await fetch(`${base}/`)).text();
+    assert.match(html, /Seed sample workouts \(test account\)/);
+    assert.match(html, /status\.connected[\s\S]*status\.seed/);
+    assert.match(html, /fetch\('\/seed', \{ method: 'POST' \}\)/);
+    assert.match(html, /seed-result/);
+  } finally {
+    if (prev === undefined) delete process.env.SEED_MODE;
+    else process.env.SEED_MODE = prev;
+    server.close();
+  }
+});
+
 test('template matching prefers barbell variants over lookalikes', () => {
   assert.equal(
     matchTemplate(TEMPLATES, ['Bench Press (Barbell)', 'Bench Press']).id,
