@@ -1,0 +1,1 @@
+{"description":"Hevy Agent Coach — reads your Hevy history, shows its reasoning, drafts your next session for your approval.","engines":{"node":">=20"},"name":"hevy-agent-coach","private":true,"scripts":{"start":"node server.js","test":"node --test"},"type":"module","version":"0.1.0"}

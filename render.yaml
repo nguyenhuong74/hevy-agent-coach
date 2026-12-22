@@ -1,0 +1,24 @@
+# Render Blueprint — Hevy Agent Coach (free web service)
+# Deploy: Render Dashboard -> New -> Blueprint -> connect this repo.
+# sync:false env vars are prompted at deploy time and never stored in git.
+# Order matters: deploy first to learn the *.onrender.com URL, create the
+# Hevy OAuth app with that redirect URI + webhook URL, then fill these in.
+services:
+  - type: web
+    name: hevy-agent-coach
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: HEVY_CLIENT_ID
+        sync: false
+      - key: HEVY_CLIENT_SECRET
+        sync: false
+      # e.g. https://hevy-agent-coach.onrender.com/oauth/callback
+      - key: HEVY_REDIRECT_URI
+        sync: false
