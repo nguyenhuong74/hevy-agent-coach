@@ -12,7 +12,7 @@
   .card { background: #171b22; border: 1px solid #262c38; border-radius: 14px; padding: 18px; margin: 14px 0; }
   .card h2 { font-size: 17px; margin: 0 0 10px; }
   .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .sample { background: #4a3a12; color: #ffd479; }
+  .demo-banner { background: #4a3a12; border: 1px solid #a97c1c; color: #ffd479; border-radius: 12px; padding: 12px 16px; margin: 14px 0; font-size: 16px; font-weight: 700; line-height: 1.4; }
   .live { background: #123d24; color: #7ee2a8; }
   button, a.btn { background: #2f6fed; color: #fff; border: 0; border-radius: 10px; padding: 11px 18px; font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
   button:disabled { background: #39424f; cursor: not-allowed; }
@@ -67,8 +67,7 @@ async function load() {
     connect.innerHTML = `<a class="btn" href="/oauth/start">Connect Hevy</a>
       <p class="muted">Scopes: read workouts, read exercise library, create routines (only after your approval).</p>`;
   } else {
-    connect.innerHTML = `<span class="badge sample">Sample data — demo mode</span>
-      <p class="muted">OAuth credentials are not configured on this server yet, so you are seeing the full analysis on synthetic data.</p>`;
+    connect.innerHTML = `<p class="muted">OAuth credentials are not configured on this server yet, so you are seeing the full analysis on synthetic data.</p>`;
   }
   const data = await (await fetch(status.connected ? '/api/analysis' : '/api/demo-analysis')).json();
   render(data, status);
@@ -82,7 +81,11 @@ function render(d, status) {
   ];
   const rows = d.proposal ? d.proposal.exercises.map((e) =>
     `<tr><td>${esc(e.title)}</td><td>${e.sets.length} × ${esc(e.repTarget)}</td><td>${e.sets[0].weight_kg} kg</td></tr>`).join('') : '';
+  const demoBanner = !status.connected && d.source === 'sample'
+    ? `<div class="demo-banner" role="note">Sample data — demo mode · Connect Hevy to analyse your own training</div>`
+    : '';
   app.innerHTML = `
+    ${demoBanner}
     <div class="card">
       <span class="stat"><b>${d.workoutCount}</b>workouts analysed</span>
       <span class="stat"><b>${d.consistency.avgPerWeek}</b>sessions / week</span>
